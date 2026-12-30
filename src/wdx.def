@@ -1,0 +1,8 @@
+EXPORTS
+ContentGetSupportedField
+ContentGetValue
+ContentGetValueW
+ContentStopGetValue
+ContentStopGetValueW
+ContentPluginUnloading
+ContentGetDetectString

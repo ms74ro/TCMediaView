@@ -1,0 +1,5 @@
+[plugininstall]
+description=Audio/video viewer (libmpv) - ms74ro
+type=wlx
+file=MediaView.wlx
+defaultdir=MediaView
