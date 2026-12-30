@@ -9,6 +9,11 @@
 3. Optional columns: open `ms74ro.MediaViewColumns_v1.0.0.zip` the same way. It uses the `libmpv-2.dll` of the viewer
    (`Plugins\wlx\MediaView`), so install the viewer first, or copy that DLL next to `MediaView.wdx64`.
 
+## Double Commander
+The plugins also work with Double Commander (64-bit, Windows): extract the zips and add `MediaView.wlx64` (WLX) and `MediaView.wdx64` (WDX) in its plugin options.
+Quick View is recognized only in Total Commander. In Double Commander the quick view panel behaves like the F3 viewer (playback starts at once),
+so leave "Close window when finished" off there.
+
 ## Setting up the columns
 The column plugin only makes new information available; the file panel looks the same until you choose what to show. This is done once:
 
