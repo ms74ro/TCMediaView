@@ -4,7 +4,7 @@
 - **MediaView.wdx64** - content plugin: duration, resolution, codecs, bitrate, languages, tags as columns, tooltips, search and rename fields.
 
 ## Install
-1. Open `ms74ro.MediaView_v1.1.0.zip` in Total Commander and confirm the installation.
+1. Open `ms74ro.MediaView_v1.1.1.zip` in Total Commander and confirm the installation.
 2. If another multimedia plugin (e.g. mmedia) is installed: Configuration -> Options -> Plugins -> Lister plugins -> Configure, and move MediaView **above** it.
 3. Optional columns: open `ms74ro.MediaViewColumns_v1.0.0.zip` the same way. It uses the `libmpv-2.dll` of the viewer
    (`Plugins\wlx\MediaView`), so install the viewer first, or copy that DLL next to `MediaView.wdx64`.
@@ -19,6 +19,7 @@ The plugins also work with Double Commander (64-bit, Windows; tested with 1.2.12
    then add the fields in Options -> Columns -> Custom columns.
 
 Unlike Total Commander, the F3 viewer of Double Commander goes on to the next file of the folder at the end, and starts over after the last one.
+With "Close window when finished" it closes after the current file.
 ## Setting up the columns
 The column plugin only makes new information available; the file panel looks the same until you choose what to show. This is done once:
 

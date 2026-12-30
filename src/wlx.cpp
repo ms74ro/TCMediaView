@@ -147,7 +147,7 @@ struct View {
     mpv_handle* h = nullptr;
     Wave* wave = nullptr;
     std::wstring file, title, artist, album, error, toast;
-    bool quick = false, dark = true, loaded = false, isVideo = false, hasCover = false, full = false, barShown = true, info = false;
+    bool quick = false, wraps = false, dark = true, loaded = false, isVideo = false, hasCover = false, full = false, barShown = true, info = false;
     bool pause = false, mute = false, eof = false, loop = false;
     double time = 0, dur = 0, speed = 1; int vol = 80;
     std::vector<Track> tracks; std::vector<Chapter> chapters; std::vector<InfoLine> lines;
@@ -732,7 +732,9 @@ static void OnMpv(View* v) {
             case O_LOOP: v->loop = p->format == MPV_FORMAT_STRING && strcmp(*(char**)p->data, "no"); bar = true; break;
             case O_EOF:
                 if (f && !v->eof && v->loaded && !v->quick && v->drag == B_NONE) {
-                    PostMessageW(v->lister, WM_COMMAND, MAKELONG(0, itm_next), (LPARAM)v->frame);    // Lister moves on when several files are selected
+                    // Total Commander moves on only while there are more selected files. Double Commander goes through the
+                    // whole folder and starts over, so waiting for "no next file" would never end: close right away there.
+                    if (!(g_set.closeAtEnd && v->wraps)) PostMessageW(v->lister, WM_COMMAND, MAKELONG(0, itm_next), (LPARAM)v->frame);
                     if (g_set.closeAtEnd) SetTimer(v->hwnd, T_CLOSE, 700, 0);                        // no next file by then (LoadFile stops the timer): close
                 }
                 v->eof = f; bar = true; break;
@@ -963,7 +965,8 @@ HWND __stdcall ListLoadW(HWND parent, WCHAR* file, int flags) {
     v->lister = parent; v->dark = IsDark(flags); v->info = g_set.info != 0; v->vol = g_set.volume;
     wchar_t cls[64] = L"";                                      // the Ctrl+Q panel lives inside the main window; Lister is its own window
     if (HWND root = GetAncestor(parent, GA_ROOT)) GetClassNameW(root, cls, 64);
-    v->quick = !wcscmp(cls, L"TTOTAL_CMD");
+    v->quick = !wcscmp(cls, L"TTOTAL_CMD");                     // Double Commander uses the same class name for its main window
+    v->wraps = !v->quick && wcscmp(cls, L"TLister");
     RECT r; GetClientRect(parent, &r);
     const DWORD st = WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN;
     v->frame = CreateWindowExW(0, kFrame, L"MediaView", st, 0, 0, r.right, r.bottom, parent, 0, g_inst, 0);
