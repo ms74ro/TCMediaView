@@ -4,3 +4,4 @@ third_party/
 tests/data/
 CHANGELOG.local.md
 *.log
+tools/

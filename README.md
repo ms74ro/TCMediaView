@@ -10,10 +10,15 @@
    (`Plugins\wlx\MediaView`), so install the viewer first, or copy that DLL next to `MediaView.wdx64`.
 
 ## Double Commander
-The plugins also work with Double Commander (64-bit, Windows): extract the zips and add `MediaView.wlx64` (WLX) and `MediaView.wdx64` (WDX) in its plugin options.
-Quick View is recognized only in Total Commander. In Double Commander the quick view panel behaves like the F3 viewer (playback starts at once),
-so leave "Close window when finished" off there.
+The plugins also work with Double Commander (64-bit, Windows; tested with 1.2.12). It does not install them from the zip, so this is done by hand:
 
+1. In the Double Commander folder create `plugins\wlx\MediaView` and extract the contents of `ms74ro.MediaView_v*.zip` there.
+2. Configuration -> Options -> Plugins -> **Viewer plugins**: add `plugins\wlx\MediaView\MediaView.wlx64`.
+3. Move MediaView **above** the bundled `wmp` plugin, which otherwise opens MP3, MP4, AVI, WMA, WMV and WAV files.
+4. Optional columns: extract `ms74ro.MediaViewColumns_v*.zip` into `plugins\wdx\MediaView`, add `MediaView.wdx64` under **Content plugins**,
+   then add the fields in Options -> Columns -> Custom columns.
+
+Unlike Total Commander, the F3 viewer of Double Commander goes on to the next file of the folder at the end, and starts over after the last one.
 ## Setting up the columns
 The column plugin only makes new information available; the file panel looks the same until you choose what to show. This is done once:
 
