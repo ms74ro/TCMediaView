@@ -1,5 +1,5 @@
 // Hosts MediaView.wlx64 like Lister. harness dll file [-quick] [-dark] [-size WxH] steps...
-// steps: wait:ms key:VKhex shot:file.bmp next:file click:x,y dbl:x,y move:x,y full-shot:file.bmp
+// steps: drag:x1,y1,x2,y2  wait:ms key:VKhex shot:file.bmp next:file click:x,y dbl:x,y move:x,y full-shot:file.bmp
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
@@ -37,6 +37,16 @@ int wmain(int c, wchar_t** a) {
         else if (s.rfind(L"key", 0) == 0) { PostMessageW(g_child, WM_KEYDOWN, wcstol(v.c_str(), 0, 16), 0); Pump(150); }
         else if (s.rfind(L"next", 0) == 0) printf("next -> %d\n", next(w, g_child, &v[0], fl));
         else if (s.rfind(L"shot", 0) == 0) { RECT r; GetClientRect(g_child, &r); MapWindowPoints(g_child, 0, (POINT*)&r, 2); Shot(v.c_str(), r); }
+        else if (s.rfind(L"drag", 0) == 0) {                          // both points in client coordinates of the view; the move goes to whoever has the capture
+            int x2 = 0, y2 = 0; swscanf(v.c_str(), L"%d,%d,%d,%d", &x, &y, &x2, &y2);
+            POINT p = {x, y}, e = {x2, y2}; ClientToScreen(g_child, &p); ClientToScreen(g_child, &e); HWND t = g_child;
+            for (;;) { POINT q = p; ScreenToClient(t, &q); HWND n = ChildWindowFromPointEx(t, q, CWP_SKIPDISABLED | CWP_SKIPINVISIBLE); if (!n || n == t) break; t = n; }
+            wchar_t cn[64]; GetClassNameW(t, cn, 64); POINT q = p; ScreenToClient(t, &q); SendMessageW(t, WM_LBUTTONDOWN, 1, MAKELPARAM(q.x, q.y));
+            HWND cap = GetCapture(); wchar_t cc[64] = L"none"; if (cap) GetClassNameW(cap, cc, 64); printf("%ls -> %ls, capture %ls\n", s.c_str(), cn, cc);
+            if (cap) { for (int k = 1; k <= 8; k++) { q = {p.x + (e.x - p.x) * k / 8, p.y + (e.y - p.y) * k / 8}; ScreenToClient(cap, &q); SendMessageW(cap, WM_MOUSEMOVE, 1, MAKELPARAM(q.x, q.y)); Pump(20); }
+                SendMessageW(cap, WM_LBUTTONUP, 0, MAKELPARAM(q.x, q.y)); }
+            Pump(200);
+        }
         else if (s.rfind(L"click", 0) == 0 || s.rfind(L"dbl", 0) == 0 || s.rfind(L"move", 0) == 0) {   // client coordinates of the view, sent to the window found there
             POINT p = {x, y}; ClientToScreen(g_child, &p); HWND t = g_child;
             for (;;) { POINT q = p; ScreenToClient(t, &q); HWND n = ChildWindowFromPointEx(t, q, CWP_SKIPDISABLED | CWP_SKIPINVISIBLE); if (!n || n == t) break; t = n; }

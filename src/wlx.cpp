@@ -19,7 +19,7 @@ static const wchar_t* kFrame = L"ms74ro.MediaView", *kMain = L"ms74ro.MediaView.
 enum { WM_MPV = WM_APP + 1, WM_WAVE, T_FOCUS = 1, T_HIDE, T_TOAST, T_CLOSE };
 enum { lcp_darkmode = 128, lcp_darkmodenative = 256, lc_copy = 1, lc_newparams = 2, itm_next = 0xFFFA };
 enum { O_TIME = 1, O_DUR, O_PAUSE, O_VOL, O_MUTE, O_EOF, O_SPEED, O_TRACKS, O_CHAPTERS, O_LOOP, O_VPARAMS, O_APARAMS, O_HWDEC };
-enum { kBarH = 72, kInfoW = 330, kBins = 3000 };
+enum { kBarH = 72, kInfoW = 330, kInfoMin = 240, kBins = 3000 };
 
 static bool g_ro = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_ROMANIAN;
 #define T(en, ro) (g_ro ? L##ro : L##en)
@@ -28,7 +28,7 @@ static ID2D1Factory* g_d2d;
 static IDWriteFactory* g_dw;
 static IDWriteTextFormat *g_fText, *g_fBold, *g_fSmall, *g_fTitle, *g_fIcon, *g_fIconBig;
 
-struct Settings { int volume = 80, mute = 0, info = 0, quickAutoplay = 0, closeAtEnd = 0; std::wstring ini; } g_set;
+struct Settings { int volume = 80, mute = 0, info = 0, quickAutoplay = 0, closeAtEnd = 0, infoW = kInfoW; std::wstring ini; } g_set;
 static std::once_flag g_setOnce;
 
 static void LoadSettings() {
@@ -38,10 +38,12 @@ static void LoadSettings() {
     auto get = [](const wchar_t* k, int d) { return (int)GetPrivateProfileIntW(L"MediaView", k, d, g_set.ini.c_str()); };
     g_set.volume = std::clamp(get(L"Volume", 80), 0, 130); g_set.mute = get(L"Mute", 0);
     g_set.info = get(L"InfoPanel", 0); g_set.quickAutoplay = get(L"QuickViewAutoplay", 0); g_set.closeAtEnd = get(L"CloseAtEnd", 0);
+    g_set.infoW = std::max<int>(get(L"InfoWidth", kInfoW), kInfoMin);
 }
 static void SaveSettings() {
     auto put = [](const wchar_t* k, int v) { WritePrivateProfileStringW(L"MediaView", k, std::to_wstring(v).c_str(), g_set.ini.c_str()); };
     put(L"Volume", g_set.volume); put(L"Mute", g_set.mute); put(L"InfoPanel", g_set.info); put(L"QuickViewAutoplay", g_set.quickAutoplay); put(L"CloseAtEnd", g_set.closeAtEnd);
+    put(L"InfoWidth", g_set.infoW);
 }
 
 static std::wstring Fmt(const wchar_t* f, ...) {
@@ -130,7 +132,7 @@ struct Wave {
 struct Track { int id; bool sel; std::wstring type, label; };
 struct Chapter { double t; std::wstring title; };
 struct InfoLine { std::wstring k, v; };            // empty v = section header
-enum BtnId { B_NONE, B_PLAY, B_MUTE, B_VOL, B_SPEED, B_LOOP, B_AUDIO, B_SUB, B_CHAP, B_SHOT, B_INFO, B_FULL, B_SEEK };
+enum BtnId { B_NONE, B_PLAY, B_MUTE, B_VOL, B_SPEED, B_LOOP, B_AUDIO, B_SUB, B_CHAP, B_SHOT, B_INFO, B_FULL, B_SEEK, B_SPLIT, B_SCROLL };
 struct Btn { BtnId id; D2D1_RECT_F r; };
 
 struct Theme { D2D1_COLOR_F bg, bar, text, dim, line, accent, hover; };
@@ -153,7 +155,7 @@ struct View {
     std::vector<Track> tracks; std::vector<Chapter> chapters; std::vector<InfoLine> lines;
     std::vector<Btn> btns; BtnId hot = B_NONE, drag = B_NONE; float hoverX = -1;
     D2D1_RECT_F waveR{}, infoR{}, contentR{}, coverR{};
-    float scroll = 0, infoH = 0;
+    float scroll = 0, infoH = 0, grab = 0;
     LONG_PTR restoreStyle = 0; POINT lastMouse{};
     ULONGLONG lastPaint = 0;
 
@@ -339,6 +341,13 @@ static void DrawWave(View* v, Painter& p, Theme& t) {
     }
 }
 
+static D2D1_RECT_F Thumb(View* v) {                // scroll thumb of the info panel, empty when everything fits
+    D2D1_RECT_F r = v->infoR; float view = r.bottom - r.top;
+    if (view <= 0 || v->infoH <= view + .5f) return {};
+    float len = std::max(24.f, view * view / v->infoH), y = r.top + (view - len) * v->scroll / (v->infoH - view);
+    return {r.right - 11, y + 2, r.right - 1, y + len - 2};
+}
+
 static void DrawMain(View* v, Painter& p, float, float) {
     Theme t = v->Th();
     p.rt->Clear(v->isVideo ? C(0) : t.bg);
@@ -357,15 +366,39 @@ static void DrawMain(View* v, Painter& p, float, float) {
     if (r.right > r.left) {
         p.Fill(r, t.bar);
         p.rt->PushAxisAlignedClip(r, D2D1_ANTIALIAS_MODE_ALIASED);
-        float y = r.top + 12 - v->scroll, kw = 112;
+        // long values wrap, so everything is measured first: the scroll range depends on the width
+        const float kw = 112, vx = r.left + 18 + kw, view = r.bottom - r.top;
+        std::vector<std::pair<IDWriteTextLayout*, float>> val;
+        float total = 24;
         for (auto& l : v->lines) {
-            if (l.v.empty()) { y += 8; p.Text(l.k, g_fBold, {r.left + 18, y, r.right - 14, y + 24}, t.accent); y += 26; }
-            else {
-                p.Text(l.k, g_fSmall, {r.left + 18, y, r.left + 18 + kw - 6, y + 21}, t.dim);
-                p.Text(l.v, g_fSmall, {r.left + 18 + kw, y, r.right - 14, y + 21}, t.text); y += 21;
+            IDWriteTextLayout* tl = nullptr; float rowH = 34;
+            if (!l.v.empty()) {
+                rowH = 21;
+                if (g_fSmall && SUCCEEDED(g_dw->CreateTextLayout(l.v.c_str(), (UINT32)l.v.size(), g_fSmall, std::max(20.f, r.right - 14 - vx), 10000, &tl))) {
+                    DWRITE_TEXT_METRICS m{};
+                    tl->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING); tl->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+                    tl->SetWordWrapping(DWRITE_WORD_WRAPPING_EMERGENCY_BREAK);   // file names have no spaces
+                    DWRITE_TRIMMING none = {DWRITE_TRIMMING_GRANULARITY_NONE, 0, 0}; tl->SetTrimming(&none, nullptr);
+                    if (SUCCEEDED(tl->GetMetrics(&m))) rowH = std::max(21.f, std::ceil(m.height) + 5);
+                }
             }
+            val.push_back({tl, rowH}); total += rowH;
         }
-        v->infoH = y + v->scroll - r.top + 12;
+        v->infoH = total;
+        v->scroll = std::clamp(v->scroll, 0.f, std::max(0.f, total - view));
+        float y = r.top + 12 - v->scroll;
+        for (size_t i = 0; i < v->lines.size(); i++) {
+            auto& l = v->lines[i]; auto [tl, rowH] = val[i];
+            if (l.v.empty()) p.Text(l.k, g_fBold, {r.left + 18, y + 8, r.right - 14, y + 32}, t.accent);
+            else {
+                p.Text(l.k, g_fSmall, {r.left + 18, y, vx - 6, y + 21}, t.dim);
+                if (tl) { p.br->SetColor(t.text); p.rt->DrawTextLayout({vx, y + 2}, tl, p.br); tl->Release(); }
+            }
+            y += rowH;
+        }
+        D2D1_RECT_F th = Thumb(v);
+        if (th.bottom > th.top) p.Fill({th.left + 3, th.top, th.right - 3, th.bottom}, v->drag == B_SCROLL ? t.accent : t.line, 2);
+        if (r.left > 0) p.Fill({r.left, r.top, r.left + (v->drag == B_SPLIT ? 2.f : 1.f), r.bottom}, v->drag == B_SPLIT ? t.accent : t.line);
         p.rt->PopAxisAlignedClip();
     }
 }
@@ -380,7 +413,7 @@ static void Layout(View* v) {
     v->infoR = {};
     float ih = v->full && v->isVideo && !v->barShown ? h : h - kBarH;
     if (v->info && !v->lines.empty()) {
-        if (w >= 640) { v->infoR = {w - kInfoW, 0, w, ih}; c.right -= kInfoW; }
+        if (w >= 640) { float iw = std::min((float)g_set.infoW, w - 240); v->infoR = {w - iw, 0, w, ih}; c.right -= iw; }
         else { float y = std::floor(c.bottom * .5f); v->infoR = {0, y, w, ih}; c.bottom = y; }
     }
     v->contentR = c;
@@ -812,6 +845,10 @@ static const wchar_t* TipText(BtnId id) {
 
 static bool In(const D2D1_RECT_F& r, float x, float y) { return x >= r.left && x < r.right && y >= r.top && y < r.bottom; }
 
+static bool OnSplit(View* v, float x, float y) {     // left edge of the info panel, a few pixels on both sides; not when the panel is below
+    return v->infoR.right > v->infoR.left && v->infoR.left > 0 && x >= v->infoR.left - 4 && x < v->infoR.left + 7 && y >= v->infoR.top && y < v->infoR.bottom;
+}
+
 static void MouseWake(View* v) {                   // full screen: movement brings the bar and the cursor back
     if (!v->full) return;
     POINT p; GetCursorPos(&p);
@@ -855,9 +892,21 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (v->quick && !v->full) return MA_NOACTIVATE;            // leave the focus in the file panel
         SetFocus(v->hwnd); return MA_ACTIVATE;
     case WM_SETCURSOR:
-        if (LOWORD(lp) == HTCLIENT) { SetCursor(v->full && !v->barShown ? 0 : LoadCursorW(0, IDC_ARROW)); return TRUE; }
+        if (LOWORD(lp) == HTCLIENT) {
+            POINT p; GetCursorPos(&p); ScreenToClient(v->hwnd, &p);
+            SetCursor(v->full && !v->barShown ? 0 : LoadCursorW(0, !isBar && OnSplit(v, p.x / k, p.y / k) ? IDC_SIZEWE : IDC_ARROW)); return TRUE;
+        }
         break;
     case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK:
+        if (!isBar) {                                                // the edge may be hit on the video side too
+            POINT p = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)}; MapWindowPoints(h, v->hwnd, &p, 1);
+            float mx = p.x / k, my = p.y / k; D2D1_RECT_F th = Thumb(v);
+            if (OnSplit(v, mx, my)) {
+                if (msg == WM_LBUTTONDBLCLK) { g_set.infoW = kInfoW; SaveSettings(); Layout(v); return 0; }
+                v->drag = B_SPLIT; v->grab = mx - v->infoR.left; SetCapture(v->hwnd); InvalidateRect(v->hwnd, 0, FALSE); return 0;
+            }
+            if (In(th, mx, my)) { v->drag = B_SCROLL; v->grab = my - th.top; SetCapture(v->hwnd); InvalidateRect(v->hwnd, 0, FALSE); return 0; }
+        }
         if (isBar) {
             BtnId b = HitBar(v, x, y);
             if (b == B_SEEK || b == B_VOL) { v->drag = b; SetCapture(h); SendMessageW(h, WM_MOUSEMOVE, wp, lp); }
@@ -870,6 +919,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (v->drag != B_NONE) {
             BtnId d = v->drag; v->drag = B_NONE;
             if (msg == WM_LBUTTONUP) { ReleaseCapture(); if (d == B_SEEK && v->dur > 0) SeekFrac(v, v->time / v->dur, true); }
+            if (d == B_SPLIT) SaveSettings();
+            if (d == B_SPLIT || d == B_SCROLL) InvalidateRect(v->hwnd, 0, FALSE);
         }
         return 0;
     case WM_MOUSEMOVE: {
@@ -883,6 +934,12 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             if (hx != v->hoverX) { v->hoverX = hx; RepaintBar(v); }
             if (v->drag == B_SEEK) SeekFrac(v, hx, false);
             if (v->drag == B_VOL) if (const Btn* o = Find(v, B_VOL)) SetVolume(v, (int)std::clamp((x - o->r.left - 6) / (o->r.right - o->r.left - 16) * 100 + .5f, 0.f, 100.f));
+        } else if (isMain && v->drag == B_SPLIT) {
+            int iw = (int)std::max((float)kInfoMin, std::min(v->infoR.right - (x - v->grab), v->infoR.right - 240) + .5f);
+            if (iw != g_set.infoW) { g_set.infoW = iw; Layout(v); }
+        } else if (isMain && v->drag == B_SCROLL) {
+            D2D1_RECT_F th = Thumb(v); float view = v->infoR.bottom - v->infoR.top, room = view - (th.bottom - th.top + 4);
+            if (room > 0) { v->scroll = std::clamp((y - v->grab - 2 - v->infoR.top) / room, 0.f, 1.f) * (v->infoH - view); InvalidateRect(h, 0, FALSE); }
         } else if (isMain && v->drag == B_SEEK) SeekFrac(v, (x - v->waveR.left) / std::max(1.f, v->waveR.right - v->waveR.left), false);
         return 0;
     }
