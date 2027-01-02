@@ -4,7 +4,7 @@
 - **MediaView.wdx64** - content plugin: duration, resolution, codecs, bitrate, languages, tags as columns, tooltips, search and rename fields.
 
 ## Install
-1. Open `ms74ro.MediaView_v1.2.0.zip` in Total Commander and confirm the installation.
+1. Open `ms74ro.MediaView_v1.2.1.zip` in Total Commander and confirm the installation.
 2. If another multimedia plugin (e.g. mmedia) is installed: Configuration -> Options -> Plugins -> Lister plugins -> Configure, and move MediaView **above** it.
 3. Optional columns: open `ms74ro.MediaViewColumns_v1.0.1.zip` the same way. It uses the `libmpv-2.dll` of the viewer
    (`Plugins\wlx\MediaView`), so install the viewer first, or copy that DLL next to `MediaView.wdx64`.
@@ -75,8 +75,11 @@ The interface is Romanian on a Romanian Windows, English otherwise.
 - Columns never trigger the download of online-only cloud files.
 
 ## Build
-Needs Visual Studio 2022. libmpv is not in the repository: extract the LGPL dev build `mpv-dev-lgpl-x86_64-20261229-git-58b912f0c0.7z`
+Needs Visual Studio 2022. libmpv is not in the repository: extract the LGPL dev build `mpv-dev-lgpl-x86_64-20270102-git-d24e7fb002.7z`
 from [zhongfly/mpv-winbuild](https://github.com/zhongfly/mpv-winbuild/releases) into `third_party\libmpv`, then run `build.bat`. `pack.ps1` makes the zips, `tests\build_tests.bat` the test hosts.
+
+## Changelog
+See [CHANGELOG.md](https://github.com/ms74ro/TCMediaView/blob/main/CHANGELOG.md).
 
 ## License
 MIT (see `LICENSE`). libmpv is LGPL 2.1 or later, see `THIRD-PARTY.md`.
