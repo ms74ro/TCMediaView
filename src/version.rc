@@ -1,0 +1,45 @@
+// Version resource, compiled once per plugin (rc /DWDX for the columns).
+#include <winver.h>
+#include "version.h"
+#ifdef WDX
+#define VER WDX_VER
+#define VER_STR WDX_VER_STR
+#define NAME "MediaView Columns"
+#define FILE_NAME "MediaView.wdx64"
+#define DESC "MediaView - audio and video columns for Total Commander"
+#else
+#define VER WLX_VER
+#define VER_STR WLX_VER_STR
+#define NAME "MediaView"
+#define FILE_NAME "MediaView.wlx64"
+#define DESC "MediaView - audio and video viewer for Total Commander"
+#endif
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION VER
+PRODUCTVERSION VER
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEFLAGS 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_DLL
+FILESUBTYPE 0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "ms74ro"
+            VALUE "FileDescription", DESC
+            VALUE "FileVersion", VER_STR
+            VALUE "InternalName", NAME
+            VALUE "LegalCopyright", "ms74ro, MIT license"
+            VALUE "OriginalFilename", FILE_NAME
+            VALUE "ProductName", NAME
+            VALUE "ProductVersion", VER_STR
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

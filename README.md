@@ -4,9 +4,9 @@
 - **MediaView.wdx64** - content plugin: duration, resolution, codecs, bitrate, languages, tags as columns, tooltips, search and rename fields.
 
 ## Install
-1. Open `ms74ro.MediaView_v1.1.2.zip` in Total Commander and confirm the installation.
+1. Open `ms74ro.MediaView_v1.1.3.zip` in Total Commander and confirm the installation.
 2. If another multimedia plugin (e.g. mmedia) is installed: Configuration -> Options -> Plugins -> Lister plugins -> Configure, and move MediaView **above** it.
-3. Optional columns: open `ms74ro.MediaViewColumns_v1.0.0.zip` the same way. It uses the `libmpv-2.dll` of the viewer
+3. Optional columns: open `ms74ro.MediaViewColumns_v1.0.1.zip` the same way. It uses the `libmpv-2.dll` of the viewer
    (`Plugins\wlx\MediaView`), so install the viewer first, or copy that DLL next to `MediaView.wdx64`.
 
 ## Double Commander
