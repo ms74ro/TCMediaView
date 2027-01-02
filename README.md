@@ -4,7 +4,7 @@
 - **MediaView.wdx64** - content plugin: duration, resolution, codecs, bitrate, languages, tags as columns, tooltips, search and rename fields.
 
 ## Install
-1. Open `ms74ro.MediaView_v1.1.3.zip` in Total Commander and confirm the installation.
+1. Open `ms74ro.MediaView_v1.2.0.zip` in Total Commander and confirm the installation.
 2. If another multimedia plugin (e.g. mmedia) is installed: Configuration -> Options -> Plugins -> Lister plugins -> Configure, and move MediaView **above** it.
 3. Optional columns: open `ms74ro.MediaViewColumns_v1.0.1.zip` the same way. It uses the `libmpv-2.dll` of the viewer
    (`Plugins\wlx\MediaView`), so install the viewer first, or copy that DLL next to `MediaView.wdx64`.
@@ -20,6 +20,8 @@ The plugins also work with Double Commander (64-bit, Windows; tested with 1.2.12
 
 Unlike Total Commander, the F3 viewer of Double Commander goes on to the next file of the folder at the end, and starts over after the last one.
 With "Close window when finished" it closes after the current file.
+
+Double Commander remembers the last viewer size by itself, so there "Remember window size" is hardly needed.
 ## Setting up the columns
 The column plugin only makes new information available; the file panel looks the same until you choose what to show. This is done once:
 
@@ -63,6 +65,7 @@ If you only want the viewer (F3 / Ctrl+Q), you do not need the column plugin.
 Right-click opens a menu with everything, incl. loading a subtitle file and "Autoplay in Quick View" (off by default).
 "Close window when finished" (F3 only, off by default) closes Lister at the end; with several files selected it closes after the last one.
 Drag the left edge of the technical info panel to resize it, double-click the edge for the default width; the wheel or the thin bar on its right scrolls it.
+"Remember window size" (F3 only, off by default) opens media files with the size and position their window had when last closed; other files keep the size set in Total Commander.
 Settings are kept in `MediaView.ini`, next to Total Commander's `lsplugin.ini`.
 The interface is Romanian on a Romanian Windows, English otherwise.
 

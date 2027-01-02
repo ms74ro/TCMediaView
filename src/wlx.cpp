@@ -16,7 +16,7 @@
 // Total Commander subclasses the window it gets from ListLoad and drops its messages once it is no longer inside Lister.
 // So TC gets a plain frame (kFrame) that never moves; the view inside it (kMain) is what goes full screen.
 static const wchar_t* kFrame = L"ms74ro.MediaView", *kMain = L"ms74ro.MediaView.View", *kVideo = L"ms74ro.MediaView.Video", *kBar = L"ms74ro.MediaView.Bar";
-enum { WM_MPV = WM_APP + 1, WM_WAVE, T_FOCUS = 1, T_HIDE, T_TOAST, T_CLOSE };
+enum { WM_MPV = WM_APP + 1, WM_WAVE, WM_PLACE, T_FOCUS = 1, T_HIDE, T_TOAST, T_CLOSE };
 enum { lcp_darkmode = 128, lcp_darkmodenative = 256, lc_copy = 1, lc_newparams = 2, itm_next = 0xFFFA };
 enum { O_TIME = 1, O_DUR, O_PAUSE, O_VOL, O_MUTE, O_EOF, O_SPEED, O_TRACKS, O_CHAPTERS, O_LOOP, O_VPARAMS, O_APARAMS, O_HWDEC };
 enum { kBarH = 72, kInfoW = 330, kInfoMin = 240, kBins = 3000 };
@@ -28,7 +28,7 @@ static ID2D1Factory* g_d2d;
 static IDWriteFactory* g_dw;
 static IDWriteTextFormat *g_fText, *g_fBold, *g_fSmall, *g_fTitle, *g_fIcon, *g_fIconBig;
 
-struct Settings { int volume = 80, mute = 0, info = 0, quickAutoplay = 0, closeAtEnd = 0, infoW = kInfoW; std::wstring ini; } g_set;
+struct Settings { int volume = 80, mute = 0, info = 0, quickAutoplay = 0, closeAtEnd = 0, infoW = kInfoW, keepWin = 0, winMax = 0; RECT win{}; std::wstring ini; } g_set;
 static std::once_flag g_setOnce;
 
 static void LoadSettings() {
@@ -39,11 +39,18 @@ static void LoadSettings() {
     g_set.volume = std::clamp(get(L"Volume", 80), 0, 130); g_set.mute = get(L"Mute", 0);
     g_set.info = get(L"InfoPanel", 0); g_set.quickAutoplay = get(L"QuickViewAutoplay", 0); g_set.closeAtEnd = get(L"CloseAtEnd", 0);
     g_set.infoW = std::max<int>(get(L"InfoWidth", kInfoW), kInfoMin);
+    g_set.keepWin = get(L"KeepWindow", 0); g_set.winMax = get(L"WindowMaximized", 0);
+    g_set.win = {get(L"WindowLeft", 0), get(L"WindowTop", 0), get(L"WindowRight", 0), get(L"WindowBottom", 0)};
 }
 static void SaveSettings() {
     auto put = [](const wchar_t* k, int v) { WritePrivateProfileStringW(L"MediaView", k, std::to_wstring(v).c_str(), g_set.ini.c_str()); };
     put(L"Volume", g_set.volume); put(L"Mute", g_set.mute); put(L"InfoPanel", g_set.info); put(L"QuickViewAutoplay", g_set.quickAutoplay); put(L"CloseAtEnd", g_set.closeAtEnd);
     put(L"InfoWidth", g_set.infoW);
+    put(L"KeepWindow", g_set.keepWin);
+    if (g_set.win.right > g_set.win.left) {
+        put(L"WindowLeft", g_set.win.left); put(L"WindowTop", g_set.win.top); put(L"WindowRight", g_set.win.right); put(L"WindowBottom", g_set.win.bottom);
+        put(L"WindowMaximized", g_set.winMax);
+    }
 }
 
 static std::wstring Fmt(const wchar_t* f, ...) {
@@ -586,6 +593,34 @@ static void Snapshot(View* v) {
     Toast(v, T("Saved in Pictures\\MediaView", "Salvat în Imagini\\MediaView"));
 }
 
+// The size of the F3 window is the host's business; with KeepWindow on, media files get their own.
+static void KeepPlace(View* v) {
+    HWND root = GetAncestor(v->lister, GA_ROOT); WINDOWPLACEMENT p = {sizeof p};
+    if (v->quick || !g_set.keepWin || !root || !GetWindowPlacement(root, &p) || IsIconic(root)) return;
+    g_set.win = p.rcNormalPosition; g_set.winMax = IsZoomed(root) != 0;
+    if (!g_set.winMax) {                                          // a window snapped to a screen edge reports its size from before
+        MONITORINFO mi = {sizeof mi}; GetMonitorInfoW(MonitorFromWindow(root, MONITOR_DEFAULTTONEAREST), &mi);
+        GetWindowRect(root, &g_set.win);
+        OffsetRect(&g_set.win, mi.rcMonitor.left - mi.rcWork.left, mi.rcMonitor.top - mi.rcWork.top);   // placements use work area coordinates
+    }
+}
+static void RestorePlace(View* v) {
+    HWND root = GetAncestor(v->lister, GA_ROOT); WINDOWPLACEMENT p = {sizeof p}; RECT r = g_set.win;
+    if (v->quick || !g_set.keepWin || !root || r.right - r.left < 200 || r.bottom - r.top < 150 || !GetWindowPlacement(root, &p)) return;
+    RECT grip = {r.left, r.top, r.right, r.top + 40};             // the title bar has to be reachable, the monitor may be gone
+    HMONITOR on = MonitorFromRect(&grip, MONITOR_DEFAULTTONULL);
+    if (!on) {
+        MONITORINFO mi = {sizeof mi}; GetMonitorInfoW(MonitorFromWindow(root, MONITOR_DEFAULTTONEAREST), &mi); RECT a = mi.rcWork;
+        LONG w = std::min(r.right - r.left, a.right - a.left), h = std::min(r.bottom - r.top, a.bottom - a.top);
+        r.left = (a.left + a.right - w) / 2; r.top = (a.top + a.bottom - h) / 2; r.right = r.left + w; r.bottom = r.top + h;
+    }
+    bool vis = IsWindowVisible(root) != 0;
+    if (EqualRect(&p.rcNormalPosition, &r) && (!vis || (IsZoomed(root) != 0) == (g_set.winMax != 0))) return;
+    p.rcNormalPosition = r; p.flags = 0;
+    p.showCmd = !vis ? SW_HIDE : g_set.winMax ? SW_SHOWMAXIMIZED : SW_SHOWNOACTIVATE;
+    SetWindowPlacement(root, &p);
+}
+
 static void ShowBar(View* v, bool on) {
     if (v->barShown != on) { v->barShown = on; Layout(v); }
 }
@@ -625,7 +660,7 @@ static void AddSubtitle(View* v) {
 }
 
 static void Menu(View* v, BtnId what, POINT at) {
-    enum { M_AUDIO = 1000, M_SUB = 2000, M_SPEED = 3000, M_CHAP = 4000, M_ADDSUB = 1, M_COPY, M_INFO, M_FULL, M_SHOT, M_LOOP, M_PLAY, M_AUTO, M_CLOSE };
+    enum { M_AUDIO = 1000, M_SUB = 2000, M_SPEED = 3000, M_CHAP = 4000, M_ADDSUB = 1, M_COPY, M_INFO, M_FULL, M_SHOT, M_LOOP, M_PLAY, M_AUTO, M_CLOSE, M_KEEP };
     static const double speeds[] = {.5, .75, 1, 1.25, 1.5, 1.75, 2, 3};
     auto esc = [](std::wstring s) { for (size_t i = 0; (i = s.find(L'&', i)) != std::wstring::npos; i += 2) s.insert(i, 1, L'&'); return s; };
     auto fill = [&](HMENU m, BtnId id) {
@@ -659,6 +694,7 @@ static void Menu(View* v, BtnId what, POINT at) {
         AppendMenuW(m, v->full ? MF_CHECKED : 0, M_FULL, T("Full screen\tF", "Ecran complet\tF"));
         AppendMenuW(m, MF_SEPARATOR, 0, 0);
         if (!v->quick) AppendMenuW(m, g_set.closeAtEnd ? MF_CHECKED : 0, M_CLOSE, T("Close window when finished", "Închide fereastra la final"));
+        if (!v->quick) AppendMenuW(m, g_set.keepWin ? MF_CHECKED : 0, M_KEEP, T("Remember window size", "Ține minte dimensiunea ferestrei"));
         AppendMenuW(m, g_set.quickAutoplay ? MF_CHECKED : 0, M_AUTO, T("Autoplay in Quick View", "Redare automată în Quick View"));
     }
     int c = TrackPopupMenu(m, TPM_RETURNCMD | (what != B_NONE ? TPM_BOTTOMALIGN : 0), at.x, at.y, 0, v->hwnd, 0);
@@ -677,6 +713,7 @@ static void Menu(View* v, BtnId what, POINT at) {
         case M_LOOP: Cmd(v, {"cycle-values", "loop-file", "inf", "no"}); break;
         case M_PLAY: TogglePlay(v); break;
         case M_CLOSE: g_set.closeAtEnd = !g_set.closeAtEnd; SaveSettings(); break;
+        case M_KEEP: g_set.keepWin = !g_set.keepWin; KeepPlace(v); SaveSettings(); break;
         case M_AUTO: g_set.quickAutoplay = !g_set.quickAutoplay; SaveSettings(); break;
     }
 }
@@ -817,7 +854,9 @@ static LRESULT CALLBACK GetMsgProc(int code, WPARAM wp, LPARAM lp) {
     if (code == HC_ACTION && wp == PM_REMOVE && m->message == WM_KEYDOWN && IsClass(m->hwnd, kMain)) {
         FpuGuard fpu;
         View* v = (View*)GetWindowLongPtrW(m->hwnd, GWLP_USERDATA);
-        if (v && HandleKey(v, m->wParam)) m->message = WM_NULL;
+        GUITHREADINFO gi = {sizeof gi};                            // an open context menu reads its keys from the same queue
+        bool menu = GetGUIThreadInfo(GetCurrentThreadId(), &gi) && (gi.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE));
+        if (v && !menu && HandleKey(v, m->wParam)) m->message = WM_NULL;
     }
     return CallNextHookEx(0, code, wp, lp);
 }
@@ -865,6 +904,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     float k = v->Scale(), x = GET_X_LPARAM(lp) / k, y = GET_Y_LPARAM(lp) / k;
     switch (msg) {
     case WM_MPV: OnMpv(v); return 0;
+    case WM_PLACE: RestorePlace(v); return 0;
     case WM_WAVE: InvalidateRect(h, 0, FALSE); return 0;
     case WM_ERASEBKGND:
         if (h == v->video) { RECT r; GetClientRect(h, &r); FillRect((HDC)wp, &r, (HBRUSH)GetStockObject(BLACK_BRUSH)); }
@@ -986,6 +1026,7 @@ static LRESULT CALLBACK FrameProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 static void CloseView(View* v) {
     HWND h = v->hwnd;
     if (v->full) ToggleFull(v);
+    if (v->h) KeepPlace(v);
     delete v->wave; v->wave = nullptr;
     if (v->h) { mpv.mpv_set_wakeup_callback(v->h, 0, 0); mpv.mpv_terminate_destroy(v->h); v->h = nullptr; }
     if (t_hooks > 0 && --t_hooks == 0) { UnhookWindowsHookEx(t_hook); t_hook = 0; }
@@ -1041,6 +1082,7 @@ HWND __stdcall ListLoadW(HWND parent, WCHAR* file, int flags) {
     if (t_hooks++ == 0) t_hook = SetWindowsHookExW(WH_GETMESSAGE, GetMsgProc, g_inst, GetCurrentThreadId());
     LoadFile(v, file);
     Layout(v);
+    RestorePlace(v); PostMessageW(h, WM_PLACE, 0, 0);               // now, and again once the host has shown its window
     ShowWindow(v->frame, SW_SHOWNA);
     if (!v->quick) { SetFocus(h); SetTimer(h, T_FOCUS, 100, 0); }      // Lister may take the focus back right after ListLoad returns
     return v->frame;
